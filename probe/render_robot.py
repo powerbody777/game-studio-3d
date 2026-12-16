@@ -20,12 +20,14 @@ def cube(name,loc,dim,m,bevel=.12):
     o.data.materials.append(m)
     if bevel:
         mod=o.modifiers.new('Rounded tooling','BEVEL'); mod.width=bevel; mod.segments=5
+        if hasattr(o.data, 'use_auto_smooth'): o.data.use_auto_smooth=True
         mod=o.modifiers.new('Weighted normals','WEIGHTED_NORMAL')
     return o
 def cyl(name,loc,r,d,m,rot=(0,0,0)):
     bpy.ops.mesh.primitive_cylinder_add(vertices=64,radius=r,depth=d,location=loc,rotation=rot)
     o=bpy.context.object; o.name=name; o.data.materials.append(m)
     mod=o.modifiers.new('Edge fillet','BEVEL'); mod.width=min(.045,d*.2); mod.segments=3
+    if hasattr(o.data, 'use_auto_smooth'): o.data.use_auto_smooth=True
     o.modifiers.new('Weighted normals','WEIGHTED_NORMAL')
     for p in o.data.polygons:p.use_smooth=True
     return o

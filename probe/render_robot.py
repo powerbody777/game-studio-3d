@@ -63,7 +63,11 @@ light('Key',(-3,-4,6),850,4,(1,.83,.65))
 light('Fill',(4,-2,4),500,3,(.55,.8,1))
 light('Rim',(1,4,5),1050,3,(1,.65,.35))
 bpy.ops.object.camera_add(location=(4.7,-7.8,4.0));cam=bpy.context.object;point(cam,(0,0,1.65));cam.data.type='ORTHO';cam.data.ortho_scale=4.65
-scene=bpy.context.scene;scene.camera=cam;scene.render.engine='CYCLES';scene.cycles.device='CPU';scene.cycles.samples=24;scene.cycles.use_denoising=True
+scene=bpy.context.scene;scene.camera=cam;scene.render.engine='CYCLES';scene.cycles.device='CPU';scene.cycles.samples=96;scene.cycles.use_denoising=False
+# Ubuntu Blender 4.0.2 is compiled without OpenImageDenoiser.
+# Use more CPU samples and disable both scene and view-layer denoising.
+for layer in scene.view_layers:
+    if hasattr(layer.cycles, 'use_denoising'): layer.cycles.use_denoising=False
 scene.world.color=(.25,.25,.25)
 scene.render.resolution_x=640;scene.render.resolution_y=640;scene.render.resolution_percentage=100
 scene.render.image_settings.file_format='PNG';scene.render.filepath=os.path.abspath('out/robot.png')

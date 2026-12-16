@@ -1,0 +1,80 @@
+name: TOYFIX T-01 playable 3D vertical slice
+on:
+  push:
+    paths:
+      - '.github/workflows/build-toyfix.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install verified free Blender toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends blender python3-numpy python3-pil
+          blender -b --python-exit-code 1 --python-expr "import numpy; print('NUMPY_OK')"
+      - name: Model and render T-01 in Blender Cycles
+        run: |
+          set -euo pipefail
+          blender -b --python-exit-code 1 --python toyfix/model.py 2>&1 | tee blender.log
+          grep TOBY_RENDER_OK blender.log
+          test -s out/toby.glb
+          test -s out/toby.png
+      - name: Install verified Godot 4.4.1 Web templates
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable
+          curl -fLsS --max-time 180 "$base/Godot_v4.4.1-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          curl -fLsS --max-time 300 "$base/Godot_v4.4.1-stable_export_templates.tpz" -o /tmp/templates.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.4.1.stable"
+          unzip -j /tmp/templates.zip 'templates/web*' -d "$HOME/.local/share/godot/export_templates/4.4.1.stable"
+          chmod +x /tmp/godot/Godot_v4.4.1-stable_linux.x86_64
+      - name: Import model and verify all six screw interactions and reset
+        run: |
+          set -euo pipefail
+          g=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
+          cp out/toby.glb toyfix/game/
+          "$g" --headless --path toyfix/game --editor --import --quit 2>&1 | tee import.log
+          timeout 50 "$g" --headless --path toyfix/game -- --smoke 2>&1 | tee smoke.log
+          grep TOYFIX_SMOKE_OK smoke.log
+      - name: Export Godot WebGL game
+        run: |
+          set -euo pipefail
+          mkdir -p "$PWD/out/web"
+          /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --path toyfix/game --export-release Web "$PWD/out/web/index.html" 2>&1 | tee export.log
+          test -s out/web/index.html
+          test -s out/web/index.wasm
+          test -s out/web/index.pck
+      - name: Build Cloudflare Pages compatible archive
+        run: |
+          set -euo pipefail
+          python3 toyfix/package_web.py | tee package.log
+          grep CLOUDFLARE_PACKAGE_OK package.log
+      - name: Actual WebGL browser and six mobile touch interactions
+        run: |
+          set -euo pipefail
+          npm install --no-save --no-audit --no-fund playwright@1.51.1
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory out/web > server.log 2>&1 &
+          trap 'kill $! || true' EXIT
+          node toyfix/browser-test.cjs 2>&1 | tee browser.log
+          grep TOYFIX_BROWSER_TOUCH_OK browser.log
+      - name: Upload demo and real screen captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: toyfix-t01
+          path: |
+            out/toby.blend
+            out/toby.glb
+            out/toby.png
+            out/toyfix-cloudflare.zip
+            out/game-*.png
+            *.log
+          retention-days: 1
+          compression-level: 6
+          if-no-files-found: warn

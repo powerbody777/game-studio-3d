@@ -1,0 +1,65 @@
+name: One-shot 3D toolchain verification
+on:
+  push:
+    paths:
+      - '.github/workflows/verify-3d.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender from Ubuntu repository
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends blender
+          blender --version
+      - name: Render original robot on CPU
+        run: |
+          set -euo pipefail
+          blender -b --python-exit-code 1 --python probe/render_robot.py | tee blender.log
+          grep BLENDER_RENDER_OK blender.log
+          test -s out/robot.png
+          test -s out/robot.glb
+      - name: Install pinned Godot and matching export templates
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable
+          curl -fLsS --max-time 180 "$base/Godot_v4.4.1-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          curl -fLsS --max-time 300 "$base/Godot_v4.4.1-stable_export_templates.tpz" -o /tmp/templates.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          unzip -j /tmp/templates.zip 'templates/web*' -d "$HOME/.local/share/godot/export_templates/4.4.1.stable"
+          chmod +x /tmp/godot/Godot_v4.4.1-stable_linux.x86_64
+          /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --version
+      - name: Import GLB and execute Godot scene
+        run: |
+          set -euo pipefail
+          g=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
+          cp out/robot.glb probe/godot/
+          "$g" --headless --path probe/godot --editor --import --quit
+          "$g" --headless --path probe/godot --quit-after 60 | tee godot.log
+          grep GODOT_MODEL_OK godot.log
+      - name: Export standalone Web build
+        run: |
+          set -euo pipefail
+          mkdir -p "$PWD/out/web"
+          /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --path probe/godot --export-release Web "$PWD/out/web/index.html"
+          test -s out/web/index.html
+          test -s out/web/index.wasm
+          test -s out/web/index.pck
+          ls -lh out/web
+          echo GODOT_WEB_EXPORT_OK
+      - name: Upload compact sample artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-probe
+          path: |
+            out/
+            *.log
+          retention-days: 1
+          compression-level: 6
+          if-no-files-found: warn

@@ -44,11 +44,11 @@ jobs:
           "$g" --headless --path probe/godot --editor --import --quit
           "$g" --headless --path probe/godot --quit-after 60 | tee godot.log
           grep GODOT_MODEL_OK godot.log
-      - name: Export standalone Web build
+      - name: Export standalone Web build (desktop and mobile texture formats)
         run: |
           set -euo pipefail
           mkdir -p "$PWD/out/web"
-          /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --path probe/godot --export-release Web "$PWD/out/web/index.html"
+          /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --path probe/godot --export-release Web "$PWD/out/web/index.html" 2>&1 | tee web-export.log
           test -s out/web/index.html
           test -s out/web/index.wasm
           test -s out/web/index.pck
